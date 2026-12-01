@@ -1,0 +1,15 @@
+OTTPlay — Política de Privacidade
+
+Arquivo principal: index.html
+
+ANTES DE PUBLICAR:
+1. Abra index.html em um editor de texto.
+2. Substitua [NOME DO RESPONSÁVEL OU EMPRESA] pelo nome verdadeiro do responsável.
+3. Substitua [E-MAIL DE CONTATO] por um e-mail válido que você monitore.
+4. Revise o texto para confirmar que descreve a versão efetivamente publicada do aplicativo.
+5. Publique index.html em um serviço de hospedagem HTTPS (por exemplo, GitHub Pages).
+6. Cole a URL pública HTTPS resultante no campo "URL da política de privacidade" do Roku Developer Dashboard.
+
+IMPORTANTE:
+Este pacote contém um modelo de página, não uma URL pública. O arquivo precisa ser hospedado antes de ser informado à Roku.
+A política foi redigida com base na inspeção do código-fonte OTTPlay fornecido. Revise-a e, se necessário, peça orientação jurídica antes da publicação.
