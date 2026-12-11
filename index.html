@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AUTO-DIAG PRO X9 ULTRA — Auto-Detecção Cabo & Central Fiat / VW</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR DE COMANDO -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">X9</div>
+        <div>
+          <h1>AUTO-DIAG ULTRA</h1>
+          <span>Auto-Scan USB • Fiat & VW</span>
+        </div>
+      </div>
+
+      <!-- STATUS DO NAVEGADOR & PERMISSÃO USB -->
+      <div class="browser-check-card" id="browserCheckCard">
+        <div class="check-row">
+          <span id="browserStatusIcon">⏳</span>
+          <strong id="browserStatusTitle">Verificando navegador...</strong>
+        </div>
+        <p id="browserStatusDesc">Checando suporte à Web Serial API e contexto seguro (HTTPS).</p>
+      </div>
+
+      <div class="connection-card">
+        <div class="conn-header">
+          <span class="dot" id="statusDot"></span>
+          <span id="connStatusText">DESCONECTADO</span>
+        </div>
+        <div class="conn-meta" id="ecuSummary">Clique abaixo para autorizar a porta USB</div>
+        <button id="btnConnect" class="btn btn-primary btn-full" onclick="App.toggleConnection()">
+          🔌 Autorizar e Conectar Cabo USB
+        </button>
+        <button class="btn btn-ghost btn-full" onclick="App.toggleDemoMode()" id="btnDemo">
+          Simular Veículo na Bancada
+        </button>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="dashboard" onclick="App.switchTab('dashboard', this)">
+          <span>⚡</span> Painel Geral & Identificação
+        </button>
+        <button class="nav-item" data-tab="dtc" onclick="App.switchTab('dtc', this)">
+          <span>🔍</span> Memória de Falhas (DTC)
+          <span class="badge-count" id="dtcBadge">0</span>
+        </button>
+        <button class="nav-item" data-tab="live" onclick="App.switchTab('live', this)">
+          <span>📈</span> Osciloscópio & 18 Sensores
+        </button>
+        <button class="nav-item" data-tab="actuators" onclick="App.switchTab('actuators', this)">
+          <span>🎛️</span> Testes de Atuadores & UDS
+        </button>
+        <button class="nav-item" data-tab="services" onclick="App.switchTab('services', this)">
+          <span>🛠️</span> Adaptações, Chassi & Resets
+        </button>
+        <button class="nav-item" data-tab="database" onclick="App.switchTab('database', this)">
+          <span>📚</span> Enciclopédia DTC Fiat/VW
+        </button>
+        <button class="nav-item" data-tab="ai" onclick="App.switchTab('ai', this)">
+          <span>🧠</span> Engenheiro Chefe IA
+        </button>
+        <button class="nav-item" data-tab="terminal" onclick="App.switchTab('terminal', this)">
+          <span>💻</span> Terminal HEX / CAN Sniffer
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="config-mini">
+          <label>Montadora (Auto-Detectada ou Manual)</label>
+          <select id="brandSelect" onchange="App.updateBrandTheme()">
+            <option value="AUTO">🔍 Auto-Detectar pelo Chassi (VIN)</option>
+            <option value="FIAT">FIAT (Fire / Evo / E.torQ / Firefly / MultiJet)</option>
+            <option value="VW">VOLKSWAGEN (EA111 / EA211 / AP MI / TSI)</option>
+          </select>
+        </div>
+        <div class="config-mini">
+          <label>Protocolo Barramento</label>
+          <select id="protocolSelect">
+            <option value="0">0 - Auto Detecção Inteligente (Recomendado)</option>
+            <option value="6">6 - ISO 15765-4 CAN (11bit 500k - 2008+)</option>
+            <option value="7">7 - ISO 15765-4 CAN (29bit 500k - Toro/Argo/Renegade)</option>
+            <option value="5">5 - ISO 14230-4 KWP Fast (Palio/Gol G3-G4)</option>
+            <option value="4">4 - ISO 14230-4 KWP 5-Baud Init</option>
+            <option value="3">3 - ISO 9141-2 Linha K Clássica</option>
+          </select>
+        </div>
+        <div class="config-mini">
+          <label>Velocidade USB (Baud)</label>
+          <select id="baudSelect">
+            <option value="AUTO">⚡ Auto-Scan (38400 / 115200 / 9600)</option>
+            <option value="38400">38400 bps (ELM327 USB Padrão)</option>
+            <option value="115200">115200 bps (ELM327 v1.5/v2.1 Pro)</option>
+            <option value="9600">9600 bps (VAG KKL / Linha K)</option>
+          </select>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ÁREA DE TRABALHO PRINCIPAL -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="vehicle-banner">
+          <span class="tag-brand" id="brandBadge">AUTO</span>
+          <div>
+            <strong id="vehicleVinDisplay">VEÍCULO / CHASSI: Aguardando permissão USB e leitura da central</strong>
+            <small id="protocolDisplay">Cabo: Nenhum • Protocolo: Desconectado</small>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-outline" onclick="App.quickFullScan()" id="btnQuickScan" disabled>
+            Re-identificar Tudo
+          </button>
+          <button class="btn btn-danger" onclick="App.clearAllDTCs()" id="btnTopClear" disabled>
+            Apagar Erros & Luz MIL
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB 1: DASHBOARD & RAIO-X COMPLETO -->
+      <section id="tab-dashboard" class="tab-pane active">
+        <!-- RAIO-X AUTOMÁTICO DO CABO E DO VEÍCULO -->
+        <div class="panel" style="margin-bottom: 16px;">
+          <div class="panel-header">
+            <div>
+              <h3>Raio-X Automático: Hardware USB, Cabo OBD2 & Central do Veículo</h3>
+              <p class="subtitle">Identificação feita automaticamente assim que você autoriza a porta USB no navegador</p>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="App.runFullHardwareAndVehicleDiscovery()" id="btnDiscover" disabled>Atualizar Raio-X</button>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-item">
+              <span>1. Navegador & Permissão</span>
+              <strong id="disc-browser">Aguardando...</strong>
+              <small id="disc-browser-sub">Web Serial API</small>
+            </div>
+            <div class="disc-item">
+              <span>2. Interface / Cabo USB</span>
+              <strong id="disc-cable">Não conectado</strong>
+              <small id="disc-cable-sub">Chip UART & Velocidade</small>
+            </div>
+            <div class="disc-item">
+              <span>3. Firmware & Protocolo</span>
+              <strong id="disc-elm">--</strong>
+              <small id="disc-proto">Barramento CAN / KWP</small>
+            </div>
+            <div class="disc-item">
+              <span>4. Veículo & Montadora</span>
+              <strong id="disc-vehicle">--</strong>
+              <small id="disc-vin">Chassi (VIN) & Ano Modelo</small>
+            </div>
+            <div class="disc-item">
+              <span>5. Central Eletrônica (ECU)</span>
+              <strong id="disc-ecu">--</strong>
+              <small id="disc-cal">Hardware / Calibração</small>
+            </div>
+            <div class="disc-item">
+              <span>6. Alimentação OBD2 (Pino 16)</span>
+              <strong id="disc-batt">--</strong>
+              <small id="disc-batt-sub">Tensão Bateria / Alternador</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-title">ROTAÇÃO DO MOTOR</span>
+            <div class="kpi-value"><span id="kpi-rpm">0</span> <small>RPM</small></div>
+            <div class="kpi-bar"><div id="bar-rpm" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">TEMP. ARREFECIMENTO</span>
+            <div class="kpi-value"><span id="kpi-temp">--</span> <small>°C</small></div>
+            <div class="kpi-bar"><div id="bar-temp" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">TENSÃO BATERIA / ALT.</span>
+            <div class="kpi-value"><span id="kpi-volt">--</span> <small>V</small></div>
+            <div class="kpi-bar"><div id="bar-volt" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">PRESSÃO COLETOR (MAP)</span>
+            <div class="kpi-value"><span id="kpi-map">--</span> <small>kPa</small></div>
+            <div class="kpi-bar"><div id="bar-map" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">AJUSTE MISTURA (LTFT)</span>
+            <div class="kpi-value"><span id="kpi-ltft">--</span> <small>%</small></div>
+            <div class="kpi-bar"><div id="bar-ltft" style="width:50%"></div></div>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Status da Central Eletrônica (ECU)</h3>
+              <button class="btn btn-sm btn-primary" onclick="App.readAllDTCs()" id="btnDashRead" disabled>Reescanear Falhas</button>
+            </div>
+            <div id="dashHealthSummary" class="health-box">
+              1. Plugue o cabo OBD2 USB no carro e no computador.<br>
+              2. Vire a chave até acender as luzes do painel.<br>
+              3. Clique em <strong>Autorizar e Conectar Cabo USB</strong> — o navegador abrirá a janela de permissão para você escolher a porta COM/USB do cabo.
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Parecer Rápido do Engenheiro IA</h3>
+              <button class="btn btn-sm btn-outline" onclick="App.switchTab('ai', document.querySelector('[data-tab=ai]'))">Abrir Laudo IA</button>
+            </div>
+            <div id="dashAiPreview" class="health-box">
+              Assim que o cabo identificar o carro e ler os sensores, o Engenheiro IA cruza os códigos DTC com Sonda Lambda, STFT/LTFT e MAP para apontar a causa raiz.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CÓDIGOS DE FALHA -->
+      <section id="tab-dtc" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Leitura e Limpeza de Códigos de Falha (DTC)</h3>
+              <p class="subtitle">Varredura completa nos 3 bancos de memória: Confirmados (Mode 03), Pendentes (Mode 07) e Permanentes (Mode 0A)</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-primary" onclick="App.readAllDTCs()" id="btnReadDtc" disabled>Ler Todos os Erros</button>
+              <button class="btn btn-danger" onclick="App.clearAllDTCs()" id="btnClearDtc" disabled>Apagar Erros (Mode 04)</button>
+              <button class="btn btn-outline" onclick="App.exportReport()">Exportar Laudo (.TXT)</button>
+            </div>
+          </div>
+
+          <div id="dtcContainer" class="dtc-list">
+            <div class="empty-state">Aguardando leitura da memória de falhas da ECU.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: OSCILOSCÓPIO & 18 SENSORES -->
+      <section id="tab-live" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Osciloscópio Multi-Canal & Telemetria em Tempo Real</h3>
+              <p class="subtitle">Gráfico simultâneo de RPM (Azul), Pressão MAP (Verde) e Sonda Lambda B1S1 (Amarelo)</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-success" onclick="App.startLiveStream()" id="btnStartLive" disabled>Iniciar Leitura ao Vivo</button>
+              <button class="btn btn-outline" onclick="App.stopLiveStream()" id="btnStopLive" disabled>Pausar</button>
+              <button class="btn btn-outline" onclick="App.exportTelemetryCSV()">Exportar CSV</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrapper">
+            <canvas id="telemetryChart" width="960" height="230"></canvas>
+            <div class="chart-legend">
+              <span><i style="background:#3b82f6"></i> Rotação RPM</span>
+              <span><i style="background:#10b981"></i> Pressão Coletor MAP (kPa)</span>
+              <span><i style="background:#f59e0b"></i> Sonda Lambda B1S1 (V)</span>
+            </div>
+          </div>
+
+          <div class="sensor-matrix">
+            <div class="sensor-tile"><span>Rotação Motor</span><strong id="val-rpm">--</strong></div>
+            <div class="sensor-tile"><span>Temp. Água (CTS)</span><strong id="val-coolant">--</strong></div>
+            <div class="sensor-tile"><span>Temp. Ar Admissão (IAT)</span><strong id="val-iat">--</strong></div>
+            <div class="sensor-tile"><span>Pressão Coletor (MAP)</span><strong id="val-map">--</strong></div>
+            <div class="sensor-tile"><span>Borboleta (TPS)</span><strong id="val-tps">--</strong></div>
+            <div class="sensor-tile"><span>Pedal Acelerador</span><strong id="val-pedal">--</strong></div>
+            <div class="sensor-tile"><span>Avanço Ignição</span><strong id="val-timing">--</strong></div>
+            <div class="sensor-tile"><span>Carga Calculada</span><strong id="val-load">--</strong></div>
+            <div class="sensor-tile"><span>Velocidade (VSS)</span><strong id="val-speed">--</strong></div>
+            <div class="sensor-tile"><span>STFT Curto Prazo</span><strong id="val-stft">--</strong></div>
+            <div class="sensor-tile"><span>LTFT Longo Prazo</span><strong id="val-ltft">--</strong></div>
+            <div class="sensor-tile"><span>Sonda Pré-Cat (B1S1)</span><strong id="val-o2">--</strong></div>
+            <div class="sensor-tile"><span>Sonda Pós-Cat (B1S2)</span><strong id="val-o2b2">--</strong></div>
+            <div class="sensor-tile"><span>Pressão Rail / Comb.</span><strong id="val-fuelp">--</strong></div>
+            <div class="sensor-tile"><span>Fluxo de Ar (MAF)</span><strong id="val-maf">--</strong></div>
+            <div class="sensor-tile"><span>Posição EGR / EVAP</span><strong id="val-evap">--</strong></div>
+            <div class="sensor-tile"><span>Tempo Motor Ligado</span><strong id="val-runtime">--</strong></div>
+            <div class="sensor-tile"><span>Tensão Bateria (ECU)</span><strong id="val-volt">--</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TESTES DE ATUADORES & UDS -->
+      <section id="tab-actuators" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Testes Ativos, Sessões Estendidas (UDS) e Diagnóstico Bidirecional</h3>
+              <p class="subtitle">Comandos avançados enviados via protocolo ISO 14229 (UDS) e Mode 08 OBD2</p>
+            </div>
+          </div>
+
+          <div class="service-cards">
+            <div class="srv-card">
+              <h4>1. Abrir Sessão Estendida (UDS 10 03)</h4>
+              <p>Coloca a central Fiat/VW em modo de diagnóstico estendido de oficina para habilitar leitura de identificadores avançados.</p>
+              <button class="btn btn-primary" onclick="App.runUDSCommand('1003', 'Sessão Diagnóstica Estendida')" id="btnUdsSess" disabled>Ativar Sessão Oficina</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>2. Teste de Estanqueidade EVAP (Mode 08)</h4>
+              <p>Aciona o teste interno do sistema de controle de emissões evaporativas e válvula do cânister.</p>
+              <button class="btn btn-outline" onclick="App.runUDSCommand('0801', 'Teste Sistema EVAP / Cânister')" id="btnEvapTest" disabled>Executar Teste EVAP</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>3. Leitura Hardware & Software ECU (DID F191/F195)</h4>
+              <p>Consulta o número de peça original da central eletrônica (Magneti Marelli / Bosch) e versão do firmware gravado.</p>
+              <button class="btn btn-outline" onclick="App.readECUHardware()" id="btnEcuHw" disabled>Ler Número Peça ECU</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>4. Reset Físico da Central (UDS ECUReset 11 01)</h4>
+              <p>Reinicia o microcontrolador da central eletrônica (equivale a desligar a bateria por 15 minutos sem perder memória de rádio).</p>
+              <button class="btn btn-warning" onclick="App.runUDSCommand('1101', 'Hard Reset Microcontrolador ECU')" id="btnEcuReset" disabled>Reiniciar Módulo ECU</button>
+            </div>
+          </div>
+
+          <div id="actuatorOutput" class="console-output" style="display:none; margin-top:16px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ADAPTAÇÕES & RESETS -->
+      <section id="tab-services" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Funções de Adaptação, Chassi (VIN) e Manutenção</h3>
+              <p class="subtitle">Procedimentos essenciais após limpeza de bicos, troca de TBI, troca de combustível ou bateria</p>
+            </div>
+          </div>
+
+          <div class="service-cards">
+            <div class="srv-card">
+              <h4>1. Conferência de Chassi (VIN) Gravado na ECU</h4>
+              <p>Extrai o chassi de 17 dígitos gravado na flash da central (Mode 09 PID 02) e decodifica montadora, país e ano.</p>
+              <button class="btn btn-primary" onclick="App.readVehicleInfo()" id="btnVin" disabled>Ler Chassi (VIN)</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>2. Reset de Parâmetros Adaptativos (A/F Flex)</h4>
+              <p>Zera o aprendizado de relação ar/combustível (Etanol/Gasolina) e correções de mistura de longo prazo (LTFT).</p>
+              <button class="btn btn-warning" onclick="App.resetAdaptations()" id="btnAdapt" disabled>Resetar Aprendizado A/F</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>3. Freeze Frame (Foto do Momento da Falha)</h4>
+              <p>Recupera os parâmetros congelados (RPM, temperatura, carga, velocidade) exatos do instante em que o erro ocorreu.</p>
+              <button class="btn btn-outline" onclick="App.readFreezeFrame()" id="btnFreeze" disabled>Ler Freeze Frame</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>4. Monitores de Inspeção & Catalisador (PID 0101)</h4>
+              <p>Verifica se todos os auto-testes internos (Catalisador, Sonda Lambda, Ignição, Combustível) já foram concluídos.</p>
+              <button class="btn btn-outline" onclick="App.checkReadiness()" id="btnReady" disabled>Verificar Monitores</button>
+            </div>
+          </div>
+
+          <div id="serviceOutput" class="console-output" style="display:none; margin-top:16px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 6: ENCICLOPÉDIA DTC -->
+      <section id="tab-database" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Biblioteca Técnica de Códigos Fiat & Volkswagen</h3>
+              <p class="subtitle">Pesquise qualquer código P0xxx, P1xxx, P2xxx, C0xxx, B0xxx ou U0xxx/U1xxx offline</p>
+            </div>
+          </div>
+
+          <div class="ai-key-bar">
+            <input type="text" id="dtcSearchInput" placeholder="Digite o código ou sintoma (ex: P0300, P1300, P1128, sonda, borboleta, roda fônica...)" oninput="App.filterDTCDatabase()" />
+          </div>
+
+          <div id="dtcCatalogList" class="dtc-list" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 7: ENGENHEIRO IA -->
+      <section id="tab-ai" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Engenheiro Chefe de Diagnóstico (Gemini IA)</h3>
+              <p class="subtitle">Análise completa cruzando códigos de falha, sensores ao vivo e defeitos crônicos Fiat/VW</p>
+            </div>
+          </div>
+
+          <div class="ai-key-bar">
+            <input type="password" id="geminiKey" placeholder="Cole sua chave gratuita do Google AI Studio (AIzaSy...)" />
+            <button class="btn btn-outline" onclick="App.saveApiKey()">Salvar Chave</button>
+            <button class="btn btn-primary" onclick="App.analyzeWithAI()">Gerar Diagnóstico Completo</button>
+          </div>
+
+          <div class="ai-prompt-extra">
+            <input type="text" id="userSymptom" placeholder="Descreva o defeito (ex: Gol G5 1.0 falhando cilindro 2, Palio Fire acendendo injeção após trocar correia...)" />
+          </div>
+
+          <div id="aiResponse" class="ai-output">
+            Conecte o veículo (ou ative o modo simulação), faça a leitura dos erros e clique em <strong>"Gerar Diagnóstico Completo"</strong> para receber o plano de testes passo a passo.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: TERMINAL TÉCNICO -->
+      <section id="tab-terminal" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Terminal Serial Direto & CAN Bus Sniffer</h3>
+              <p class="subtitle">Envio de comandos AT, requisições OBD2, UDS e monitoramento de tráfego da rede CAN (ATMA)</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-sm btn-outline" onclick="App.sendQuickCmd('ATI')">Info Chip (ATI)</button>
+              <button class="btn btn-sm btn-outline" onclick="App.sendQuickCmd('ATDP')">Protocolo (ATDP)</button>
+              <button class="btn btn-sm btn-outline" onclick="App.sendQuickCmd('ATRV')">Voltagem (ATRV)</button>
+              <button class="btn btn-sm btn-outline" onclick="document.getElementById('terminalLog').innerHTML=''">Limpar</button>
+            </div>
+          </div>
+
+          <div id="terminalLog" class="terminal-box">Sistema pronto. Aguardando permissão da porta USB...</div>
+
+          <div class="terminal-input">
+            <input type="text" id="rawCmd" placeholder="Comando HEX ou AT (Ex: ATZ, 0100, 03, 04, 0902, 22F190)" onkeydown="if(event.key==='Enter') App.sendManualCmd()" />
+            <button class="btn btn-primary" onclick="App.sendManualCmd()">Enviar</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
