@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AUTO-DIAG PRO X9 — Scanner Diagnóstico Fiat & Volkswagen + IA</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR TECNOLÓGICA -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">X9</div>
+        <div>
+          <h1>AUTO-DIAG PRO</h1>
+          <span>Fiat & VW • OBD2 / CAN / KWP</span>
+        </div>
+      </div>
+
+      <div class="connection-card">
+        <div class="conn-header">
+          <span class="dot" id="statusDot"></span>
+          <span id="connStatusText">OFFLINE</span>
+        </div>
+        <div class="conn-meta" id="ecuSummary">Aguardando interface USB...</div>
+        <button id="btnConnect" class="btn btn-primary btn-full" onclick="App.toggleConnection()">
+          Conectar Cabo USB
+        </button>
+        <button class="btn btn-ghost btn-full" onclick="App.toggleDemoMode()" id="btnDemo">
+          Simular Veículo (Modo Teste)
+        </button>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="dashboard" onclick="App.switchTab('dashboard', this)">
+          <span class="nav-icon">⚡</span> Painel Geral & Telemetria
+        </button>
+        <button class="nav-item" data-tab="dtc" onclick="App.switchTab('dtc', this)">
+          <span class="nav-icon">🔍</span> Diagnóstico de Falhas (DTC)
+          <span class="badge-count" id="dtcBadge">0</span>
+        </button>
+        <button class="nav-item" data-tab="live" onclick="App.switchTab('live', this)">
+          <span class="nav-icon">📈</span> Osciloscópio & Sensores
+        </button>
+        <button class="nav-item" data-tab="services" onclick="App.switchTab('services', this)">
+          <span class="nav-icon">🛠️</span> Funções Especiais & Resets
+        </button>
+        <button class="nav-item" data-tab="ai" onclick="App.switchTab('ai', this)">
+          <span class="nav-icon">🧠</span> Engenheiro IA (Gemini)
+        </button>
+        <button class="nav-item" data-tab="terminal" onclick="App.switchTab('terminal', this)">
+          <span class="nav-icon">💻</span> Terminal HEX / AT / UDS
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="config-mini">
+          <label>Montadora Alvo</label>
+          <select id="brandSelect" onchange="App.updateBrandTheme()">
+            <option value="FIAT">FIAT (Fire / E.torQ / Firefly / MultiJet)</option>
+            <option value="VW">VOLKSWAGEN (EA111 / EA211 / AP / TSI)</option>
+          </select>
+        </div>
+        <div class="config-mini">
+          <label>Protocolo Barramento</label>
+          <select id="protocolSelect">
+            <option value="0">0 - Auto Detecção Inteligente</option>
+            <option value="6">6 - ISO 15765-4 CAN (11bit 500k)</option>
+            <option value="7">7 - ISO 15765-4 CAN (29bit 500k)</option>
+            <option value="5">5 - ISO 14230-4 KWP Fast Init</option>
+            <option value="4">4 - ISO 14230-4 KWP 5-Baud</option>
+            <option value="3">3 - ISO 9141-2 Linha K</option>
+          </select>
+        </div>
+        <div class="config-mini">
+          <label>Baud Rate USB</label>
+          <select id="baudSelect">
+            <option value="38400">38400 bps (ELM327 Padrão)</option>
+            <option value="115200">115200 bps (Alta Velocidade)</option>
+            <option value="9600">9600 bps (K-Line / KKL Antigo)</option>
+          </select>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="vehicle-banner">
+          <span class="tag-brand" id="brandBadge">FIAT</span>
+          <div>
+            <strong id="vehicleVinDisplay">CHASSI (VIN): Não identificado</strong>
+            <small id="protocolDisplay">Protocolo: Aguardando handshake com ECU</small>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-outline" onclick="App.quickFullScan()" id="btnQuickScan" disabled>
+            Varredura Completa
+          </button>
+          <button class="btn btn-danger" onclick="App.clearAllDTCs()" id="btnTopClear" disabled>
+            Limpar Erros (Mode 04)
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-pane active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-title">ROTAÇÃO MOTOR</span>
+            <div class="kpi-value"><span id="kpi-rpm">0</span> <small>RPM</small></div>
+            <div class="kpi-bar"><div id="bar-rpm" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">TEMP. ARREFECIMENTO</span>
+            <div class="kpi-value"><span id="kpi-temp">--</span> <small>°C</small></div>
+            <div class="kpi-bar"><div id="bar-temp" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">TENSÃO BATERIA / ALT.</span>
+            <div class="kpi-value"><span id="kpi-volt">--</span> <small>V</small></div>
+            <div class="kpi-bar"><div id="bar-volt" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-title">PRESSÃO COLETOR (MAP)</span>
+            <div class="kpi-value"><span id="kpi-map">--</span> <small>kPa</small></div>
+            <div class="kpi-bar"><div id="bar-map" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Resumo da Saúde Eletrônica</h3>
+              <button class="btn btn-sm btn-primary" onclick="App.readAllDTCs()" id="btnDashRead" disabled>Atualizar</button>
+            </div>
+            <div id="dashHealthSummary" class="health-box">
+              Conecte o cabo USB OBD2 no veículo (chave virada no painel) ou ative o <strong>Modo Teste</strong> no menu lateral para visualizar a telemetria completa.
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Diagnóstico Rápido por IA</h3>
+              <button class="btn btn-sm btn-outline" onclick="App.switchTab('ai', document.querySelector('[data-tab=ai]'))">Abrir Consultor</button>
+            </div>
+            <div id="dashAiPreview" class="health-box">
+              Assim que os erros ou sensores forem lidos, o Engenheiro IA identifica a peça defeituosa, testes de bancada e riscos de rodar com o veículo.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CÓDIGOS DE FALHA -->
+      <section id="tab-dtc" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Memória de Falhas da Central (ECU)</h3>
+              <p class="subtitle">Leitura simultânea: Mode 03 (Confirmados), Mode 07 (Pendentes) e Mode 0A (Permanentes)</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-primary" onclick="App.readAllDTCs()" id="btnReadDtc" disabled>Ler Todos os Erros</button>
+              <button class="btn btn-danger" onclick="App.clearAllDTCs()" id="btnClearDtc" disabled>Apagar Erros & Luz MIL</button>
+              <button class="btn btn-outline" onclick="App.exportReport()">Exportar Laudo (.TXT)</button>
+            </div>
+          </div>
+
+          <div id="dtcContainer" class="dtc-list">
+            <div class="empty-state">Nenhuma leitura realizada ainda. Clique em "Ler Todos os Erros".</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SENSORES & GRÁFICO -->
+      <section id="tab-live" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Telemetria em Tempo Real & Osciloscópio Digital</h3>
+              <p class="subtitle">Monitoramento contínuo de injeção, mistura ar/combustível (A/F), ignição e carga</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-success" onclick="App.startLiveStream()" id="btnStartLive" disabled>Iniciar Leitura Contínua</button>
+              <button class="btn btn-outline" onclick="App.stopLiveStream()" id="btnStopLive" disabled>Pausar</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrapper">
+            <canvas id="telemetryChart" width="900" height="210"></canvas>
+          </div>
+
+          <div class="sensor-matrix">
+            <div class="sensor-tile"><span>RPM Motor</span><strong id="val-rpm">--</strong></div>
+            <div class="sensor-tile"><span>Temp. Água (°C)</span><strong id="val-coolant">--</strong></div>
+            <div class="sensor-tile"><span>Temp. Ar Admissão (°C)</span><strong id="val-iat">--</strong></div>
+            <div class="sensor-tile"><span>MAP Coletor (kPa)</span><strong id="val-map">--</strong></div>
+            <div class="sensor-tile"><span>Borboleta TPS (%)</span><strong id="val-tps">--</strong></div>
+            <div class="sensor-tile"><span>Avanço Ignição (°)</span><strong id="val-timing">--</strong></div>
+            <div class="sensor-tile"><span>Carga Motor (%)</span><strong id="val-load">--</strong></div>
+            <div class="sensor-tile"><span>Velocidade (km/h)</span><strong id="val-speed">--</strong></div>
+            <div class="sensor-tile"><span>STFT Curto Prazo (%)</span><strong id="val-stft">--</strong></div>
+            <div class="sensor-tile"><span>LTFT Longo Prazo (%)</span><strong id="val-ltft">--</strong></div>
+            <div class="sensor-tile"><span>Sonda Lambda B1S1 (V)</span><strong id="val-o2">--</strong></div>
+            <div class="sensor-tile"><span>Tensão Bateria (V)</span><strong id="val-volt">--</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FUNÇÕES ESPECIAIS -->
+      <section id="tab-services" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Funções Especiais de Oficina (Nível Scanner Avançado)</h3>
+              <p class="subtitle">Rotinas de serviço via protocolo OBD2/UDS suportadas pela interface USB</p>
+            </div>
+          </div>
+
+          <div class="service-cards">
+            <div class="srv-card">
+              <h4>1. Leitura de Chassi (VIN) e ID da Central</h4>
+              <p>Extrai o número de série gravado na memória flash da ECU (Mode 09 PID 02/04) para validar originalidade do módulo.</p>
+              <button class="btn btn-primary" onclick="App.readVehicleInfo()" id="btnVin" disabled>Executar Leitura VIN</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>2. Reset de Parâmetros Adaptativos (A/F)</h4>
+              <p>Apaga os ajustes de mistura (LTFT/STFT) e reinicia o aprendizado de combustível (Etanol/Gasolina) e marcha lenta.</p>
+              <button class="btn btn-warning" onclick="App.resetAdaptations()" id="btnAdapt" disabled>Resetar Aprendizado</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>3. Freeze Frame (Congelamento de Falha)</h4>
+              <p>Mostra exatamente como estava o motor (RPM, temperatura, carga) no milissegundo em que a luz da injeção acendeu.</p>
+              <button class="btn btn-outline" onclick="App.readFreezeFrame()" id="btnFreeze" disabled>Ler Freeze Frame</button>
+            </div>
+
+            <div class="srv-card">
+              <h4>4. Monitores de Emissões & Catalisador</h4>
+              <p>Verifica o status de prontidão dos ciclos internos da ECU (Sonda, Catalisador, Ignição, Sistema EVAP).</p>
+              <button class="btn btn-outline" onclick="App.checkReadiness()" id="btnReady" disabled>Checar Prontidão</button>
+            </div>
+          </div>
+
+          <div id="serviceOutput" class="console-output" style="display:none; margin-top:16px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ENGENHEIRO IA -->
+      <section id="tab-ai" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Engenheiro Automotivo IA (Integrado ao Scanner)</h3>
+              <p class="subtitle">Análise profunda cruzando códigos de falha Fiat/VW com os valores ao vivo dos sensores</p>
+            </div>
+          </div>
+
+          <div class="ai-key-bar">
+            <input type="password" id="geminiKey" placeholder="Cole sua chave gratuita do Google AI Studio (AIzaSy...)" />
+            <button class="btn btn-outline" onclick="App.saveApiKey()">Salvar Chave</button>
+            <button class="btn btn-primary" onclick="App.analyzeWithAI()">Diagnosticar Veículo Agora</button>
+          </div>
+
+          <div class="ai-prompt-extra">
+            <input type="text" id="userSymptom" placeholder="Opcional: descreva o sintoma (ex: carro falhando frio, demora a pegar, oscilando lenta...)" />
+          </div>
+
+          <div id="aiResponse" class="ai-output">
+            Pronto para análise. Conecte o veículo, leia os erros ou sensores e clique em <strong>"Diagnosticar Veículo Agora"</strong>.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: TERMINAL TÉCNICO -->
+      <section id="tab-terminal" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Terminal Direto ELM327 / CAN / KWP</h3>
+              <p class="subtitle">Envio manual de comandos AT, PIDs OBD2 e requisições hexadecimais</p>
+            </div>
+            <button class="btn btn-sm btn-outline" onclick="document.getElementById('terminalLog').innerHTML=''">Limpar Log</button>
+          </div>
+
+          <div id="terminalLog" class="terminal-box">Sistema inicializado. Aguardando porta serial USB...</div>
+
+          <div class="terminal-input">
+            <input type="text" id="rawCmd" placeholder="Digite um comando (Ex: ATZ, ATI, ATRV, 0100, 03, 04, 0902)" onkeydown="if(event.key==='Enter') App.sendManualCmd()" />
+            <button class="btn btn-primary" onclick="App.sendManualCmd()">Enviar</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/dtc-database.js"></script>
+  <script src="js/scanner-engine.js"></script>
+</body>
+</html>
